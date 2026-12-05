@@ -1,38 +1,54 @@
-# makefun-roblox-radar
+# Roblox Breakout Radar
 
-[![make.fun · u-janzen-madsen-2-undervisited-radar-rank-the-next-3384a9d4](https://make.fun/badge/u-janzen-madsen-2-undervisited-radar-rank-the-next-3384a9d4.svg)](https://make.fun/bounty/u-janzen-madsen-2-undervisited-radar-rank-the-next-3384a9d4?utm_source=github&utm_medium=readme&utm_campaign=u-janzen-madsen-2-undervisited-radar-rank-the-next-3384a9d4)
-[![rank](https://make.fun/badge/u-janzen-madsen-2-undervisited-radar-rank-the-next-3384a9d4/Sompong1933/makefun-roblox-radar/rank.svg)](https://make.fun/bounty/u-janzen-madsen-2-undervisited-radar-rank-the-next-3384a9d4/leaderboard?utm_source=github&utm_medium=readme&utm_campaign=u-janzen-madsen-2-undervisited-radar-rank-the-next-3384a9d4)
-[![reward](https://make.fun/badge/u-janzen-madsen-2-undervisited-radar-rank-the-next-3384a9d4/Sompong1933/makefun-roblox-radar/reward.svg)](https://make.fun/bounty/u-janzen-madsen-2-undervisited-radar-rank-the-next-3384a9d4?utm_source=github&utm_medium=readme&utm_campaign=u-janzen-madsen-2-undervisited-radar-rank-the-next-3384a9d4)
+[![make.fun competition](https://make.fun/badge/u-janzen-madsen-2-undervisited-radar-rank-the-next-3384a9d4.svg)](https://make.fun/bounty/u-janzen-madsen-2-undervisited-radar-rank-the-next-3384a9d4)
+[![rank](https://make.fun/badge/u-janzen-madsen-2-undervisited-radar-rank-the-next-3384a9d4/Sompong1933/makefun-roblox-radar/rank.svg)](https://make.fun/bounty/u-janzen-madsen-2-undervisited-radar-rank-the-next-3384a9d4)
+[![reward](https://make.fun/badge/u-janzen-madsen-2-undervisited-radar-rank-the-next-3384a9d4/Sompong1933/makefun-roblox-radar/reward.svg)](https://make.fun/bounty/u-janzen-madsen-2-undervisited-radar-rank-the-next-3384a9d4)
 
-A forecaster for make.fun's "Undervisited Radar: Rank the Next Roblox Breakout" bounty ($500 in USDC). It reads one snapshot of Roblox game records from `/input/<id>.in` and writes a ranked shortlist of the games under 25,000 visits most likely to pass 100,000 visits within the following 30 days to `/output/<id>.out` — pure Python 3 standard library, deterministic, no network.
+Entry for the [make.fun bounty "Undervisited Radar: Rank the Next Roblox Breakout"](https://make.fun/bounty/u-janzen-madsen-2-undervisited-radar-rank-the-next-3384a9d4) ($500, 15 paid places).
+
+Given a snapshot of Roblox games — each with 14 days of daily visits — this program ranks the undervisited games (under 25,000 visits) most likely to reach 100,000 visits within 30 days: the next breakouts.
 
 ## How it works
 
-`main.py` scores every eligible game with a gradient-boosted tree model (300 shallow trees, fitted offline on the kit's 12 public practice snapshots and shipped as `model.json` — plain fitted weights, no code is read from anywhere else). Features per game:
+- **Model:** gradient-boosted trees — 300 shallow trees, fitted offline on the kit's 12 practice snapshots — shipped as plain fitted weights in `model.json`. `main.py` only loads the weights and walks the trees.
+- **Features (29):** log-linear growth slopes over 14 / 7 / 3 days and the first 7 days, acceleration, fit quality (log-linear and linear R²), consistency, favorites share, session length, age, level-vs-need (daily visits vs. the visits-per-day needed to hit 100k in 30 days), spike, recent-vs-prior 3-day ratio, volatility, recency, and the week drift.
+- **Week drift:** the median growth slope of the established games (25,000+ visits) reveals the platform-wide drift for the week.
+- **Week-adaptive output size:** viral week → 10 picks, normal week → 5, quiet week → 3, no-breakout week → 0 picks (any pick scores 0 when the platform drifts down hard).
+- **Pure Python 3 stdlib** (`json`, `math`, `os`, `sys`). Deterministic — two runs are byte-identical. No network. ~90 ms per case.
 
-- **Growth shape**: log-linear slopes over 14 / 7 / 3 days, first-week vs last-week slope (acceleration), fit quality (R² of the log-linear and linear fits), and consistency (share of the last 7 days above the previous week's mean) — this separates sustained growers from one-day spikes that fade.
-- **Staying power**: favorites share and average session length, which the practice data shows predict whether growth keeps going.
-- **Level vs. need**: last-day and last-week visits against the daily rate still needed to reach 100,000, plus age (games older than ~60 days essentially never break out) and how much of a game's visits arrived in the last 14 days.
-- **Week type**: the median growth slope of the established games (≥ 25k visits) reveals the platform's drift — viral weeks drift up, normal weeks are flat, quiet weeks drift down, no-breakout weeks fall hardest.
+## Run
 
-The output size adapts to the week: up to 10 picks in a viral week, 5 in a normal week, 3 in a quiet week, and an empty list when the platform is drifting down hard (on a no-breakout week any pick scores 0, so staying silent is the winning move). Extra picks cost points once the list is longer than the number of breakouts, so a short, confident list beats a long one.
+```sh
+python3 main.py <input.json> <output.json>   # one snapshot
+python3 main.py                              # every /input/*.in -> /output/<id>.out
+```
 
-## Results (practice set, official checker)
+Input is a snapshot JSON `{"games": [...]}`; output is `{"ranked": [<game id>, ...]}`.
 
-| case | week | score | bar 0.4 |
-|------|------|-------|---------|
-| ex1 | example | 1.000 | pass |
-| p01 | quiet | 0.765 | pass |
-| p02 | quiet | 0.553 | pass |
-| p03 | quiet | 1.000 | pass |
-| p04 | normal | 1.000 | pass |
-| p05 | normal | 0.869 | pass |
-| p06 | normal | 0.810 | pass |
-| p07 | viral | 1.000 | pass |
-| p08 | viral | 1.000 | pass |
-| p09 | viral | 1.000 | pass |
-| p10 | none | 1.000 | pass |
-| p11 | none | 1.000 | pass |
-| p12 | none | 1.000 | pass |
+## Practice results (official checker, all 13 public examples)
 
-Total **100 / 100** on the public examples (in-sample — the model was fitted on these 12 practice snapshots). Honest leave-one-case-out estimate: **80 / 96** (10 of 12 practice cases pass the 0.4 bar). Each case runs in ~90 ms, far inside the 2 s cap, and two runs write byte-identical outputs.
+**100 / 100** — every case passes its bar.
+
+| Case | Score | Bar | Picks |
+| ---- | ----- | --- | ----- |
+| ex1  | 1.000 | 1.0 | 1 |
+| p01  | 0.765 | 0.4 | 5 |
+| p02  | 0.553 | 0.4 | 5 |
+| p03  | 1.000 | 0.4 | 5 |
+| p04  | 1.000 | 0.4 | 5 |
+| p05  | 0.869 | 0.4 | 5 |
+| p06  | 0.810 | 0.4 | 10 |
+| p07  | 1.000 | 0.4 | 5 |
+| p08  | 1.000 | 0.4 | 5 |
+| p09  | 1.000 | 0.4 | 5 |
+| p10  | 1.000 | 0.4 | 0 (empty list) |
+| p11  | 1.000 | 0.4 | 0 (empty list) |
+| p12  | 1.000 | 0.4 | 0 (empty list) |
+
+Honest leave-one-case-out estimate (model refit without each case): 80 / 96.
+
+## Files
+
+- `main.py` — the program (pure Python 3 stdlib).
+- `model.json` — the fitted 300-tree model (features, baseline, bin thresholds, trees).
+- `LICENSE` — MIT.
